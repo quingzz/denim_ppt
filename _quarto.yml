@@ -1,0 +1,17 @@
+project:
+  title: "denim_ppt"
+  output-dir: "docs"
+
+format:
+  revealjs:
+    css: "./style.css"
+    theme: serif
+    preview-links: true
+    slide-number: true
+
+
+editor: visual
+code-copy: true
+
+execute:
+  echo: true

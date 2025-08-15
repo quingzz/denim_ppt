@@ -1,0 +1,910 @@
+---
+auto-animate: true
+bibliography: references.bib
+---
+
+::: title-slide
+# denim
+
+::: subtitle
+an R package for deterministic compartmental models with flexible dwell time distributions
+:::
+
+<br> [Authors: Thinh Ong, Anh Phan, Lam Ha, Marc Choisy]{style="font-size:24px"}<br> [Presenter: Anh Phan]{style="font-size:24px"}<br>
+:::
+
+## Background
+
+```{r echo = FALSE}
+library(ggplot2)
+library(magrittr)
+library(denim)
+```
+
+::: medium-text-size
+For mathematical simplicity, compartmental models are typically formulated as a system of **ordinary differential equations (ODE)** , where the rate of transitioning from one compartment to another is either:
+
+::: incremental
+-   dependent on the [simulation time]{.underline} (force of infection, seasonal forcing, etc.)
+
+-   *or* [constant]{.underline}
+
+    -   Implies exponentially distributed infectious period
+:::
+:::
+
+::: notes
+-   Formulated as an ODE --\> Markovian assumption
+:::
+
+## Background {auto-animate="true"}
+
+::: medium-text-size
+Consider the classical SIR model
+
+$$
+\begin{cases}
+\frac{dS}{dt} = - \frac{\beta I}{N}S \\
+\frac{dI}{dt} = \frac{\beta I}{N}S - \gamma I\\
+\frac{dR}{dt} = \gamma I \\
+\end{cases}
+$$
+
+::: fragment
+When $\gamma = 1/7$, it implies an exponentially distributed infectious period where `rate = 1/7`
+:::
+:::
+
+## Background {auto-animate="true"}
+
+::: medium-text-size
+When $\gamma = 1/7$, it implies an exponentially distributed infectious period where `rate = 1/7`
+:::
+
+```{r, echo = FALSE}
+x <- seq(0, 20, 0.001)
+
+ggplot(data.frame(x = x,
+                  y = dexp(x, rate = 1 / 7)),
+       aes(x = x, y = y)) +
+  geom_line(color = "cornflowerblue") +
+  labs(x = "Length of stay (days)",
+       y = "",
+       title = "Distribution of infectious period when \u03B3=1/7") +
+  scale_x_continuous(breaks = seq(0, 20, 2)) +
+  theme_bw()
+```
+
+## Background {auto-animate="true"}
+
+::: medium-text-size
+While a more realistic distribution looks like the following
+:::
+
+```{r, echo = FALSE}
+x <- seq(0, 20, 0.001)
+
+ggplot(data.frame(x = x,
+                  y = dgamma(x, shape = 3.5, scale = 2)),
+       aes(x = x, y = y)) +
+  geom_line(color = "cornflowerblue") +
+  labs(x = "Length of stay (days)",
+       y = "",
+       title = "A more realistic infectious period") +
+  scale_x_continuous(breaks = seq(0, 20, 2)) +
+  theme_bw()
+```
+
+::: notes
+less variance around a central tendency
+:::
+
+## Background
+
+::: medium-text-size
+The distribution shape of the infectious period can greatly affect the model's trajectory [@wearing2005; @keeling1998; @kenah2011].
+
+::: fragment
+Wrong assumptions for distribution of incubation/infectious period **may lead to inaccurate estimations for important measures** (e.g., disease persistency, basic reproductive ratio, etc.)
+:::
+
+::: fragment
+Several methods to relax the exponential distribution assumption were proposed.
+:::
+:::
+
+```{r echo = FALSE, include = FALSE}
+model_1 <- denim_dsl({
+  S -> I = S*(I/N)*beta
+  I -> R = d_exponential(1/7)
+})
+
+model_2 <- denim_dsl({
+  S -> I = S*(I/N)*beta
+  I -> R = d_gamma(rate = 1/2, shape = 3.5)
+})
+
+parameters <- c(
+  beta = 0.4,
+  N = 1000
+)
+init_vals <- c(S = 999, I = 1, R = 0)
+
+simulationDuration <- 60
+timeStep <- 0.5
+
+out1 <- sim(
+  model_1, init_vals, parameters, simulationDuration, timeStep
+)
+out2 <- sim(
+  model_2, init_vals, parameters, simulationDuration, timeStep
+)
+
+plot(out1, ylim = c(0, 1000))
+plot(out2, ylim = c(0, 1000))
+```
+
+## Background
+
+::: medium-text-size
+The simplest one being **Linear Chain Trick** (LCT) to model Erlang distributed infectious period. The general idea being:
+
+::: incremental
+-   Infectious period ($I$ compartment) is divided into sub-compartments, the number of which is the **shape** parameter of the Erlang distribution.
+
+-   The rate of transitioning from one sub-compartment to another is the **rate** parameter of the Erlang distribution.
+:::
+
+::: fragment
+***For example:*** ODE formulation for ($T_I \sim E_{3}(0.2)$)
+
+$$
+\begin{cases}
+dS = -\beta \frac{I_1 + I_2 + I_3}{N} S \\
+dI_1 = \beta \frac{I_1 + I_2 + I_3}{N} S - 0.2I_1 \\
+dI_2 = 0.2I_1 - 0.2I_2 \\
+dI_3 = 0.2I_2 - 0.2I_3 \\
+dR = 0.2I_3 \\
+\end{cases}
+$$
+:::
+:::
+
+::: notes
+Motivation: LCT can be represented as an ODEs
+
+Instances where LCT does not work (if asked):
+
+-   lognormal distributed incubation period in smallpox
+
+-   weibull distributed incubation period in SARS Covid 19
+:::
+
+## Background
+
+However:
+
+::: incremental
+-   Formulation can get complex as **shape** parameter grows
+
+-   There are still many instances when this does not provide a great fit to the data
+:::
+
+## Background {#sec-sir-dide}
+
+::: medium-text-size
+For arbitrarily distributed infectious period, formulation for compartmental model involves a system of **delay integro-differential equation (DIDE)**.
+
+::: {.fragment .fade-in}
+***Example:***
+
+$$
+\begin{cases}
+\frac{dS(t)}{dt} = - N_{S \rightarrow I}(t) \\
+\frac{dI(t)}{dt} = N_{S \rightarrow I}(t) - \int_0^{t} f(\tau) N_{S \rightarrow I}(t - \tau)  d \tau \\
+\frac{dR(t)}{dt} = \int_0^{t} f(\tau) N_{S \rightarrow I}(t - \tau)  d \tau  \\
+\end{cases}
+$$
+
+Where:
+
+-   $N_{S \rightarrow I}(t)$ is the number of individuals going from $S$ to $I$ at time $t$, typically defined as $N_{S \rightarrow I}(t) = \beta \frac{I(t)}{N}S(t)$
+
+-   $f(\tau)$ is the probability distribution of infectious period
+:::
+:::
+
+::: notes
+The idea:
+
+-   $N_{S \rightarrow I}(t)$ is the new stream/ new cohort of infectees over time
+
+-   At a specific time point $t$, each cohort will have different probability to recover, depending how long they have been infected, represented by $f(\tau)$
+
+-   The integral adds up the recovered population from all cohorts
+:::
+
+## Background
+
+::: medium-text-size
+However, there is no solver for delay integro-differential equations
+
+To manually implement a solver would lead to:
+
+-   Time consuming process
+
+-   Complex code
+
+::: fragment
+Our work `denim`:
+
+::: incremental
+-   Propose a numerical approach to simulate compartmental model with arbitrarily distributed dwell-time
+
+-   Provide an R package that implements the proposed approach
+:::
+:::
+:::
+
+::: notes
+-   numerical approach that is scalable (i.e., can easily add more compartments to the structure)
+:::
+
+# Proposed algorithm
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+::: fragment
+The central idea of our algorithm is to divide a compartment into a **chain of sub-compartments**, from which the out-going population is computed.
+:::
+
+::: fragment
+To demonstrate this idea, consider an *SIR* model where the time spent in $I$ compartment follows a discrete distribution $P_I = \{p_1, p_2, ..., p_n\}$
+:::
+
+::: fragment
+We would divide $I$ into $n$ sub-compartments denoted $I_k$, $k \in \{1, 2, .., n\}$ where $I_k$ represents individuals that have stayed in $I$ for $k$ time steps.
+:::
+:::
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+During each time step, a proportion $q_k$ of sub-compartment $I_k$ will transition to $R$ while the remaining $1 - q_k$ will transition to sub-compartment $I_{k+1}$
+
+![](imgs/transprob.png){fig-align="center" width="80%"}
+:::
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
+
+![](imgs/distribution.png){fig-align="center" width="80%"}
+:::
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
+
+The formulation for $q_k$ that satisfies said requirement is as followed
+
+$$
+q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
+$$
+:::
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
+
+The formulation for $q_k$ that satisfies said requirement is as followed
+
+::: columns
+::: {.column width="30%"}
+$$
+q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
+$$
+:::
+
+::: {.column width="70%"}
+::: {style="color:DodgerBlue;"}
+$$
+\begin{aligned}
+&P(\text{transition to R at step k}| \text{stay in I for at least k steps}) \\
+&= \frac{P(\text{transition to R at step k})}{P(\text{stay in I for at least k steps})} \\
+&= \frac{P(\text{transition to R at step k})}{ 1- P(\text{stay in I for less than k steps})}
+\end{aligned}
+$$
+:::
+:::
+:::
+:::
+
+## Proposed algorithm {auto-animate="true"}
+
+::: medium-text-size
+Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
+
+The formulation for $q_k$ that satisfies said requirement is as followed
+
+::: columns
+::: {.column width="40%"}
+$$
+q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
+$$
+:::
+
+::: {.column width="60%"}
+::: {style="color:DodgerBlue;"}
+$$
+P(TS_{I \rightarrow R} = k| TS_{I \rightarrow R} \geq k) = \frac{P(TS_{I \rightarrow R} = k)}{1  - P(TS_{I \rightarrow R} < k )}
+$$
+:::
+:::
+:::
+:::
+
+## Proposed algorithm
+
+::: medium-text-size
+We can also derive $q_k$ from a survival analysis perspective.
+
+Consider a **survival analysis problem** where the event of interest is "transitioning from $I$ to $R$"
+
+::: incremental
+-   $p_k = \int_{(k-1) \Delta t}^{ k \Delta t } f(\tau) d \tau$ is the discrete estimation of the **probability distribution**
+
+-   $I_k$ represents the population who have "survived" till time point $k \Delta t$
+
+-   $q_k$ - the instantaneous probability the event happen, conditioning on survival till time step $k$ is thus the **hazard rate**, usually given by $h(\tau) = \frac{f(\tau)}{S(\tau)} = \frac{f(\tau)}{1 -\int_0^{\tau} f(\tau)}$
+
+    -   The estimation for $q_k$ given $p_k$ is thus $q_k = \frac{\int_{(k-1) \Delta t}^{k \Delta t} f(\tau)}{1 - \int_{0}^{(k-1) \Delta t} f(\tau)} \approx \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}$
+:::
+:::
+
+## Proposed algorithm
+
+::: medium-text-size
+The algorithm can also be intepretted as the Euler method to solve the following system of **delay integro-differential equation**
+
+::: fragment
+This is a reformulation of the equation from the [Background section](#sec-sir-dide), written in terms of $h(\tau)$ instead of $f(\tau)$
+:::
+
+$$
+\begin{cases}
+\frac{dS(t)}{dt} = - N_{S \rightarrow I}(t) \\
+\frac{dI(t)}{dt} = N_{S \rightarrow I}(t) - \int_0^{\mathcal{T}} h(\tau) I(t, \tau)  d \tau \\
+\frac{dR(t)}{dt} = \int_0^{\mathcal{T}} h(\tau) I(t, \tau)  d \tau  \\
+\end{cases}
+$$
+
+Where:
+
+-   $N_{S \rightarrow I}(t)$ is the number of individuals going from $S$ to $I$ at time $t$, $N_{S \rightarrow I}(t) = \beta \frac{I(t)}{N}S(t)$.
+
+-   $I(t, \tau)$ is sub-population of $I$ at time $t$ that have stayed for $\tau$ period of time (i.e., $I(t, \tau) = N_{S \rightarrow I}(t-\tau)S(\tau)$ where $S(\tau)$ is survival function).
+:::
+
+# denim package demo
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+In `denim`, a model structure is defined using `denim`'s **domain specific language (DSL)** where each line of code must be a transition, in the following syntax.
+
+`from -> to = [transition]`
+
+::: fragment
+Where `[transition]` can be either:
+
+::: incremental
+-   a **mathematical equation** for differential equation
+
+-   *or*, **built-in distribution** to specify the distribution of dwell time
+:::
+:::
+:::
+
+::: notes
+In denim, we define the model structure using its our own domain-specific language, or DSL.
+Every line in the model describes a transition following this simple syntax, where transition can either...
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** the classic SIR model
+:::
+
+```{r}
+library(denim)
+
+# ---- Model specification
+simple_SIR <- denim_dsl({
+  S -> I = beta * S * I/N
+  I -> R = d_exponential(gamma)
+})
+```
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** the classic SIR model
+:::
+
+```{r}
+library(denim)
+
+# ---- Model specification
+simple_SIR <- denim_dsl({
+  S -> I = beta * S * I/N
+  I -> R = d_exponential(gamma)
+})
+
+# ---- Define parameters and initial values
+init_vals <- c(S = 999, I = 1, R = 0)
+parameters <- c(beta = 0.8, gamma = 1/7, N = 1000)
+
+# ---- Run simulation
+out <- sim(
+  simple_SIR,
+  parameters = parameters,
+  initialValues = init_vals,
+  simulationDuration = 30,
+  timeStep = 0.1 
+)
+```
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** the classic SIR model
+:::
+
+```{r}
+head(out, n=10)
+```
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** the classic SIR model
+:::
+
+```{r}
+plot(out)
+```
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+Currently supported parametric distributions
+
+| Function          | Parameters   |
+|-------------------|--------------|
+| `d_exponential()` | rate         |
+| `d_gamma()`       | rate, shape  |
+| `d_lognormal()`   | mu, sigma    |
+| `d_weibull()`     | scale, shape |
+
+::: {.fragment .fade-in}
+`denim` also accept a vector of numeric values as a distribution via `nonparametric()` function, where each value correspond to 1 time step.
+:::
+:::
+
+```{r, echo=FALSE}
+plot_sir <- function(df, pkg = "denim", time_col = "Time"){
+  ggplot(df) + 
+    geom_line(aes(x = .data[[time_col]], y = S), color = "cornflowerblue") + 
+    geom_line(aes(x = .data[[time_col]], y = I), color = "red") + 
+    geom_line(aes(x = .data[[time_col]], y = R), color = "green") + 
+    labs(
+      x = "Time",
+      y = "Count",
+      title = paste0("Output from ", pkg)
+    )
+}
+```
+
+## denim package {auto-animate="true" auto-animate-unmatched="true"}
+
+::: medium-text-size
+Comparison between model definition in `denim` and `deSolve`, where infectious period is Erlang distributed
+:::
+
+::: small-code-text
+::: columns
+::: {.column style="width: 50%"}
+```{r}
+library(deSolve)
+# --- Model definition in deSolve
+transition_func <- function(t, state, param){
+  with(as.list( c(state, param) ), {
+      dS = -beta*S*(I1 + I2 + I3)/N
+      dI1 = beta*S*(I1 + I2 + I3)/N - rate*I1
+      dI2 = rate*I1 - rate*I2
+      dI3 = rate*I2 - rate*I3
+      dR = rate*I3
+      list(c(dS, dI1, dI2, dI3, dR))
+  })
+}
+
+```
+:::
+
+::: {.column style="width: 50%"}
+```{r}
+library(denim)
+# --- Model definition in denim
+denim_mod <- denim_dsl({
+  S -> I = beta*S*(I/N)
+  I -> R = d_gamma(rate = rate, shape = shape)
+})
+
+```
+:::
+:::
+:::
+
+## denim package {auto-animate="true" auto-animate-unmatched="true"}
+
+::: small-code-text
+::: columns
+::: {.column style="width: 50%"}
+```{r}
+library(deSolve)
+# --- Model definition in deSolve
+transition_func <- function(t, state, param){
+  with(as.list( c(state, param) ), {
+      dS = -beta*S*(I1 + I2 + I3)/N
+      dI1 = beta*S*(I1 + I2 + I3)/N - rate*I1
+      dI2 = rate*I1 - rate*I2
+      dI3 = rate*I2 - rate*I3
+      dR = rate*I3
+      list(c(dS, dI1, dI2, dI3, dR))
+  })
+}
+
+# ---- Model configuration 
+parameters <- c(beta = 0.3, rate = 1/3, N = 1000) 
+initialValues <- c(S = 999, I1 = 1, I2=0, I3=0, R=0)
+
+# ---- Run simulation
+times <- seq(0, 75) # simulation duration
+ode_mod <- ode(
+    y = initialValues,
+    times = times,
+    parms = parameters,
+    func = transition_func
+  )
+
+# --- Format output
+ode_mod <- as.data.frame(ode_mod)
+ode_mod$I <- rowSums(ode_mod[, c("I1", "I2", "I3")])
+```
+:::
+
+::: {.column style="width: 50%"}
+```{r}
+library(denim)
+# --- Model definition in denim
+denim_mod <- denim_dsl({
+  S -> I = beta*S*(I/N)
+  I -> R = d_gamma(rate = rate, shape = shape)
+})
+
+# ---- Model configuration 
+init_vals <- c(S = 999, I = 1, R = 0)
+parameters <- c(beta = 0.3, N = 1000, rate = 1/3, shape = 3)
+
+# ---- Run simulation
+denim_out <- sim(
+  denim_mod, 
+  initialValues = init_vals,
+  parameters = parameters,
+  simulationDuration = 75,
+  timeStep = 0.05
+)
+```
+:::
+:::
+:::
+
+## denim package {auto-animate="true"}
+
+::: small-code-text
+::: columns
+::: {.column style="width: 50%"}
+```{r}
+# ---- Show output
+plot_sir(ode_mod, pkg = "deSolve", time_col = "time")
+```
+:::
+
+::: {.column style="width: 50%"}
+```{r}
+# ---- Show output
+plot_sir(denim_out)
+```
+:::
+:::
+:::
+
+## denim package
+
+::: medium-text-size
+`denim` also support various ways to handle **multiple out-going transitions** depending on what information modelers have.
+
+For example, consider a simple SIRD model, the information we can have includes:
+
+::: incremental
+1.  Distribution of the time individuals stay in compartment $I$, denoted $f_I(\tau)$
+2.  Distributions of the time individuals move to compartment $R$ and $D$; denoted $f_{I \rightarrow R}(\tau)$ and $f_{I \rightarrow D}(\tau)$ respectively.
+3.  The proportion of individuals in $I$ that end up in $R$ and $D$, denoted $w_R$ and $w_D$ respectively
+:::
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+When we only have $f_{I \rightarrow R}(\tau)$ and $f_{I \rightarrow D}(\tau)$: $I \rightarrow R$ and $I \rightarrow D$ can be modeled as independent **competing risks**
+
+![](imgs/competing_risks_general.png){fig-align="center" width="50%"}
+
+::: fragment
+Under the assumption of independence, the **overall hazard rate** is the sum of **hazard rates of the individual risks**
+:::
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+In terms of sub-compartmental structure, the total proportion of people leaving each sub-compartment $I_k$ is the sum of probabilities of leaving due to each risk.
+
+![](imgs/competing_risks.png){fig-align="center" width="60%"}
+:::
+
+::: notes
+This is where the fact that out-going population is computed with hazard rate comes in handy
+
+Since the overall hazard rate where there are multiple competing risks (assuming they are independent) is the sum of the individual risk hazard rates.
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** SIRD model with $I \rightarrow R$ and $I \rightarrow D$ as **competing risks**
+
+![](imgs/competing-risks-example.png){fig-align="center" width="50%"}
+:::
+
+```{r}
+sird_cr <- denim_dsl({
+  S -> I = beta*(I/N)*S
+  I -> R = d_weibull(scale = 2, shape = 4)
+  I -> D = d_exponential(0.05)
+}) 
+```
+
+## denim package {.scrollable auto-animate="true"}
+
+::: small-code-text
+```{r}
+init_vals <- c(S = 999, I = 1, R = 0, D = 0)
+parameters <- c(beta = 1.2, N = 1000)
+
+out <- sim(
+  sird_cr, 
+  init_vals, 
+  parameters,
+  simulationDuration = 30,
+  timeStep = 0.1
+)
+plot(out, ylim = c(0, 1000))
+```
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+When we have either:
+
+-   $f_{I \rightarrow R}(\tau)$, $f_{I \rightarrow D}(\tau)$ **and** $w_R$, $w_D$
+
+-   or $f_I(\tau)$ **and** $w_R$, $w_D$
+
+$I \rightarrow R$ and $I \rightarrow D$ can be modeled using **multinomial** framework in denim
+:::
+
+::: notes
+In the first scenario, we have separate time distributions for recovery and death along with the outcome probabilities wR and wD. The assumption here is that the outcome is determined upon infection, and the person follows the corresponding time distribution.
+
+In the second, we have infectious-period distribution outcome probabilities. Here, everyone follows the same distribution and the outcome is decided upon leaving I
+:::
+## denim package {auto-animate="true"}
+::: medium-text-size
+$I \rightarrow R$ and $I \rightarrow D$ can be modeled using **multinomial** framework in denim
+
+![](imgs/multinomial_general.png){fig-align="center" width="50%"}
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+- Both scenarios are implemented by having multiple sub-compartment chains — one chain per outcome.
+
+- Scenario 2 is equivalent to setting $f_{I \rightarrow R}(\tau) = f_{I \rightarrow D}(\tau) = f_I(\tau)$
+:::
+
+![](imgs/multinomial.png){fig-align="center" width="70%"}
+
+::: notes
+Interestingly the 2 scenarios can be implemented in the same way: we build a separate sub-compartment chain for each outcome — one for recovery, one for death, and so on.
+In scenario 1, each chain can have its own time distribution.
+In scenario 2, it’s just like scenario 1 but with all chains sharing the same distribution
+:::
+
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example:*** SIRD model with $I \rightarrow R$ and $I \rightarrow D$ under **multinomial** assumption
+
+![](imgs/multinomial-example-1.png){fig-align="center" width="50%"}
+
+:::
+
+
+```{r}
+sird_mult_1 <- denim_dsl({
+  S -> I = beta*(I/N)*S
+  0.9*I -> R = d_weibull(scale = 2, shape = 4)
+  0.1*I -> D = d_exponential(0.05)
+}) 
+```
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example*** SIRD model with $I \rightarrow R$ and $I \rightarrow D$ under **multinomial** assumption
+
+![](imgs/multinomial-example-2.png){fig-align="center" width="50%"}
+:::
+```{r}
+sird_mult_2 <- denim_dsl({
+  S -> I = beta*(I/N)*S
+  0.9*I -> R = d_weibull(scale = 2, shape = 4)
+  0.1*I -> D = d_weibull(scale = 2, shape = 4)
+}) 
+```
+
+## denim package {auto-animate="true"}
+
+::: small-code-text
+::: columns
+::: {.column width="\"50%"}
+```{r}
+init_vals <- c(S = 999, I = 1, R = 0, D = 0)
+parameters <- c(beta = 0.9, N = 1000)
+
+mult1_out <- sim(
+  sird_mult_1, 
+  init_vals,
+  parameters,
+  simulationDuration = 40,
+  timeStep = 0.1
+)
+
+plot(mult1_out, ylim = c(0, 1000))
+```
+:::
+
+::: {.column width="50%"}
+```{r}
+init_vals <- c(S = 999, I = 1, R = 0, D = 0)
+parameters <- c(beta = 0.9, N = 1000)
+
+mult2_out <- sim(
+  sird_mult_2, 
+  init_vals,
+  parameters,
+  simulationDuration = 40,
+  timeStep = 0.1
+)
+plot(mult2_out, ylim = c(0, 1000))
+```
+:::
+:::
+:::
+
+## denim package {auto-animate="true"}
+
+::: medium-text-size
+***Example***: a more complex model structure
+:::
+
+![](imgs/complex_example.png){fig-align="center" width="80%"}
+
+## denim package {auto-animate="true"}
+
+```{r}
+library(denim)
+initialValues <- c(S = 999, I = 1, R = 0, V = 0, IV = 0, D = 0) 
+ 
+modelStructure <- denim_dsl({ 
+    S -> I = beta * S * (I + IV) / N 
+    S -> V = d_exponential(0.01) 
+    0.1 * I -> D = d_lognormal(2, 0.5) 
+    0.9 * I -> R = d_gamma(1/3, 2) 
+    V -> IV = 0.2 * beta * V * (I + IV) / N 
+    IV -> R = nonparametric(iv_r_dist) 
+    IV -> D = d_weibull(scale = 2, shape = 1.5) 
+}) 
+
+parameters <- list( 
+  beta = 0.9,  
+  N = 1000,
+  iv_r_dist = c(0, 0.15, 0.15,  0.05, 0.2, 0.2, 0.25)
+)
+
+
+simulation <- sim(transitions = modelStructure,  
+           initialValues = initialValues,  
+           parameters = parameters,  
+           simulationDuration = 30,  
+           timeStep = 0.1) 
+```
+
+## denim package {auto-animate="true"}
+
+```{r}
+plot(simulation)
+```
+
+## denim package
+
+::: medium-text-size
+Draw backs
+
+-   Due to the sub-compartment structure, `denim` will have **longer run time** compared to ODE solvers.
+
+-   Since the simulation algorithm is in discrete time, **larger time step** would lead to **less accurate result**.
+:::
+
+## denim package
+
+::: medium-text-size
+Future plans:
+
+::: incremental
+-   Improve run time
+
+-   Add support for structured compartment (for stratification by age, gender, location, etc.)
+
+-   Add support for stochasticity
+
+-   Extend the range of supported parametric distributions: Pareto, inverse Gaussian, Gompertz, log-logistic
+
+:::
+:::
+
+## denim package
+
+::: medium-text-size
+The denim package is available on [CRAN](https://cran.r-project.org/web/packages/denim/index.html)
+
+For more information, visit denim website using the following QR code
+
+![](./imgs/denim_qrcode.png){fig-align="center" width="30%"}
+
+Or via the link: <https://drthinhong.com/denim/>
+:::
+
+# Thank you for listening {style="font-size:36px"}
+
+## References

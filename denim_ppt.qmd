@@ -29,7 +29,7 @@ For mathematical simplicity, compartmental models are typically formulated as a 
 
 -   *or* [constant]{.underline}
 
-    -   Implies exponentially distributed infectious period
+    -   Implies exponentially distributed dwell time
 :::
 :::
 
@@ -928,4 +928,4 @@ A preprint on our package is also available on [bioRxiv](https://www.biorxiv.org
 
 # Thank you for listening {style="font-size:36px"}
 
-## References {visibility="unnumbered"}
+## References {visibility="uncounted"}

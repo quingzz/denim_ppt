@@ -679,51 +679,26 @@ dR = 0.2I_3 \\
 q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
 \]</span></p>
 </div>
+<aside class="notes">
+<ul>
+<li><p>numerator is the marginal probability of recover at timestep k</p></li>
+<li><p>the sum is the cumulative probability of recover before time step k</p></li>
+<li><p>the denominator is thus the probability of being infected for at least k</p></li>
+</ul>
+<style type="text/css">
+        span.MJX_Assistive_MathML {
+          position:absolute!important;
+          clip: rect(1px, 1px, 1px, 1px);
+          padding: 1px 0 0 0!important;
+          border: 0!important;
+          height: 1px!important;
+          width: 1px!important;
+          overflow: hidden!important;
+          display:block!important;
+      }</style></aside>
 </section>
-<section id="proposed-algorithm-5" class="slide level2" data-auto-animate="true">
-<h2 data-id="quarto-animate-title">Proposed algorithm</h2>
-<div class="medium-text-size">
-<p>Our goal is to derive a formulation for <span class="math inline">\(q_k\)</span> such that the proportion of individuals in <span class="math inline">\(I\)</span> leaving from each sub-compartment <span class="math inline">\(I_k\)</span> follows the distribution <span class="math inline">\(P_I\)</span>.</p>
-<p>The formulation for <span class="math inline">\(q_k\)</span> that satisfies said requirement is as followed</p>
-<div class="columns">
-<div class="column" style="width:30%;">
-<p><span class="math display">\[
-q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
-\]</span></p>
-</div><div class="column" style="width:70%;">
-<div style="color:DodgerBlue;">
-<p><span class="math display">\[
-\begin{aligned}
-&amp;P(\text{transition to R at step k}| \text{stay in I for at least k steps}) \\
-&amp;= \frac{P(\text{transition to R at step k})}{P(\text{stay in I for at least k steps})} \\
-&amp;= \frac{P(\text{transition to R at step k})}{ 1- P(\text{stay in I for less than k steps})}
-\end{aligned}
-\]</span></p>
-</div>
-</div>
-</div>
-</div>
-</section>
-<section id="proposed-algorithm-6" class="slide level2" data-auto-animate="true">
-<h2 data-id="quarto-animate-title">Proposed algorithm</h2>
-<div class="medium-text-size">
-<p>Our goal is to derive a formulation for <span class="math inline">\(q_k\)</span> such that the proportion of individuals in <span class="math inline">\(I\)</span> leaving from each sub-compartment <span class="math inline">\(I_k\)</span> follows the distribution <span class="math inline">\(P_I\)</span>.</p>
-<p>The formulation for <span class="math inline">\(q_k\)</span> that satisfies said requirement is as followed</p>
-<div class="columns">
-<div class="column" style="width:40%;">
-<p><span class="math display">\[
-q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
-\]</span></p>
-</div><div class="column" style="width:60%;">
-<div style="color:DodgerBlue;">
-<p><span class="math display">\[
-P(TS_{I \rightarrow R} = k| TS_{I \rightarrow R} \geq k) = \frac{P(TS_{I \rightarrow R} = k)}{1  - P(TS_{I \rightarrow R} &lt; k )}
-\]</span></p>
-</div>
-</div>
-</div>
-</div>
-</section>
+
+
 <section id="proposed-algorithm-7" class="slide level2">
 <h2>Proposed algorithm</h2>
 <div class="medium-text-size">
@@ -1332,13 +1307,19 @@ P(TS_{I \rightarrow R} = k| TS_{I \rightarrow R} \geq k) = \frac{P(TS_{I \righta
 <h2>denim package</h2>
 <div class="medium-text-size">
 <p>The denim package is available on <a href="https://cran.r-project.org/web/packages/denim/index.html">CRAN</a></p>
-<p>For more information, visit denim website using the following QR code</p>
+<div class="columns">
+<div class="column" style="width:60%;">
+<p>For more information, visit denim website using the QR code</p>
+<p>Or via the link: <a href="https://drthinhong.com/denim/" class="uri">https://drthinhong.com/denim/</a></p>
+</div><div class="column" style="width:40%;">
 <div class="quarto-figure quarto-figure-center">
 <figure>
-<p><img data-src="./imgs/denim_qrcode.png" style="width:30.0%"></p>
+<p><img data-src="./imgs/denim_qrcode.png" style="width:80.0%"></p>
 </figure>
 </div>
-<p>Or via the link: <a href="https://drthinhong.com/denim/" class="uri">https://drthinhong.com/denim/</a></p>
+</div>
+</div>
+<p>A preprint on our package is also available on <a href="https://www.biorxiv.org/content/10.1101/2025.08.05.668369v2">bioRxiv</a></p>
 </div>
 </section></section>
 <section>
@@ -1346,7 +1327,7 @@ P(TS_{I \rightarrow R} = k| TS_{I \rightarrow R} \geq k) = \frac{P(TS_{I \righta
 <h1>Thank you for listening</h1>
 
 </section>
-<section id="references" class="slide level2 smaller scrollable">
+<section id="references" class="slide level2 smaller scrollable" data-visibility="unnumbered">
 <h2>References</h2>
 <div class="footer footer-default">
 

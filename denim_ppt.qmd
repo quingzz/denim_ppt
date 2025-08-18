@@ -296,7 +296,16 @@ q_k = \frac{p_k}{1 - \sum_{j=1}^{k-1} p_j}
 $$
 :::
 
-## Proposed algorithm {auto-animate="true"}
+::: notes
+- numerator is the marginal probability of recover at timestep k
+
+- the sum is the cumulative probability of recover before time step k
+
+- the denominator is thus the probability of being infected for at least k
+
+:::
+
+## Proposed algorithm {auto-animate="true" visibility="hidden"}
 
 ::: medium-text-size
 Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
@@ -324,7 +333,7 @@ $$
 :::
 :::
 
-## Proposed algorithm {auto-animate="true"}
+## Proposed algorithm {auto-animate="true" visibility="hidden"}
 
 ::: medium-text-size
 Our goal is to derive a formulation for $q_k$ such that the proportion of individuals in $I$ leaving from each sub-compartment $I_k$ follows the distribution $P_I$.
@@ -898,13 +907,25 @@ Future plans:
 ::: medium-text-size
 The denim package is available on [CRAN](https://cran.r-project.org/web/packages/denim/index.html)
 
-For more information, visit denim website using the following QR code
+::: columns
 
-![](./imgs/denim_qrcode.png){fig-align="center" width="30%"}
+::: {.column width="60%"}
+For more information, visit denim website using the QR code 
 
 Or via the link: <https://drthinhong.com/denim/>
+
+:::
+
+::: {.column width="40%"}
+![](./imgs/denim_qrcode.png){fig-align="center" width="80%"}
+:::
+
+:::
+
+A preprint on our package is also available on [bioRxiv](https://www.biorxiv.org/content/10.1101/2025.08.05.668369v2)
+
 :::
 
 # Thank you for listening {style="font-size:36px"}
 
-## References
+## References {visibility="unnumbered"}
